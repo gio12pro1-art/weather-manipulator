@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "weathermanipulator:block/machine_casing"
+    }
+  }
+}

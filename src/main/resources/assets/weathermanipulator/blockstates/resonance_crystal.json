@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "weathermanipulator:block/resonance_crystal"
+    },
+    "lit=true": {
+      "model": "weathermanipulator:block/resonance_crystal_lit"
+    }
+  }
+}

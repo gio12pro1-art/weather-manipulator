@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "weathermanipulator:block/weather_core"
+    },
+    "lit=true": {
+      "model": "weathermanipulator:block/weather_core_lit"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "weathermanipulator:block/energy_coil"
+    },
+    "lit=true": {
+      "model": "weathermanipulator:block/energy_coil_lit"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ACA",
+    "DKD",
+    "MMM"
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "C": {
+      "item": "minecraft:clock"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "K": {
+      "item": "weathermanipulator:resonance_crystal"
+    },
+    "M": {
+      "item": "weathermanipulator:machine_casing"
+    }
+  },
+  "result": {
+    "item": "weathermanipulator:weather_core",
+    "count": 1
+  }
+}

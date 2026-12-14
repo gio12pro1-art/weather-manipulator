@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="weathermanipulator"
+version="1.0.0"
+displayName="Weather Manipulator"
+description="Мультиблок для управления сезонами Serene Seasons."
+
+[[dependencies.weathermanipulator]]
+modId="forge"
+mandatory=true
+versionRange="[47.3.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.weathermanipulator]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.weathermanipulator]]
+modId="sereneseasons"
+mandatory=true
+versionRange="[9.0,)"
+ordering="AFTER"
+side="BOTH"

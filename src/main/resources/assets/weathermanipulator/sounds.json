@@ -1,0 +1,26 @@
+{
+  "accept": {
+    "subtitle": "subtitles.weathermanipulator.accept",
+    "sounds": [
+      "weathermanipulator:accept"
+    ]
+  },
+  "charge": {
+    "subtitle": "subtitles.weathermanipulator.charge",
+    "sounds": [
+      "weathermanipulator:charge"
+    ]
+  },
+  "activate": {
+    "subtitle": "subtitles.weathermanipulator.activate",
+    "sounds": [
+      "weathermanipulator:activate"
+    ]
+  },
+  "error": {
+    "subtitle": "subtitles.weathermanipulator.error",
+    "sounds": [
+      "weathermanipulator:error"
+    ]
+  }
+}

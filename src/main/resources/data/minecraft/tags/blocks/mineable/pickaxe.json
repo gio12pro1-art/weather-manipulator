@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "weathermanipulator:machine_casing",
+    "weathermanipulator:energy_coil",
+    "weathermanipulator:resonance_crystal",
+    "weathermanipulator:weather_core"
+  ]
+}
