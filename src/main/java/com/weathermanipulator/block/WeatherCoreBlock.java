@@ -23,6 +23,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import net.minecraftforge.network.NetworkHooks;
+
 import javax.annotation.Nullable;
 
 public class WeatherCoreBlock extends BaseEntityBlock {
@@ -49,13 +51,17 @@ public class WeatherCoreBlock extends BaseEntityBlock {
         return RenderShape.MODEL;
     }
 
-    /** ПКМ по ядру: проверка структуры и текущее состояние. */
+    /** ПКМ по ядру открывает экран, Shift+ПКМ быстро проверяет структуру. */
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof WeatherCoreBlockEntity core) {
-            core.report(serverPlayer);
+            if (player.isShiftKeyDown()) {
+                core.report(serverPlayer);
+            } else {
+                NetworkHooks.openScreen(serverPlayer, core, pos);
+            }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

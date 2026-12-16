@@ -4,12 +4,14 @@ import com.weathermanipulator.WeatherManipulatorMod;
 import com.weathermanipulator.block.MachinePartBlock;
 import com.weathermanipulator.block.WeatherCoreBlock;
 import com.weathermanipulator.machine.WeatherCoreBlockEntity;
+import com.weathermanipulator.machine.WeatherCoreMenu;
 import com.weathermanipulator.season.SeasonType;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -22,6 +24,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -35,6 +38,7 @@ public final class ModRegistry {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, WeatherManipulatorMod.MODID);
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, WeatherManipulatorMod.MODID);
     private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, WeatherManipulatorMod.MODID);
+    private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, WeatherManipulatorMod.MODID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, WeatherManipulatorMod.MODID);
 
     public static final RegistryObject<Block> MACHINE_CASING = BLOCKS.register("machine_casing", () -> new Block(metal()));
@@ -61,6 +65,9 @@ public final class ModRegistry {
     public static final RegistryObject<BlockEntityType<WeatherCoreBlockEntity>> CORE_ENTITY = BLOCK_ENTITIES.register("weather_core",
             () -> BlockEntityType.Builder.of(WeatherCoreBlockEntity::new, WEATHER_CORE.get()).build(null));
 
+    public static final RegistryObject<MenuType<WeatherCoreMenu>> CORE_MENU = MENUS.register("weather_core",
+            () -> IForgeMenuType.create(WeatherCoreMenu::new));
+
     public static final RegistryObject<SoundEvent> SOUND_ACCEPT = sound("accept");
     public static final RegistryObject<SoundEvent> SOUND_CHARGE = sound("charge");
     public static final RegistryObject<SoundEvent> SOUND_ACTIVATE = sound("activate");
@@ -79,6 +86,7 @@ public final class ModRegistry {
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
         SOUNDS.register(bus);
+        MENUS.register(bus);
         TABS.register(bus);
     }
 

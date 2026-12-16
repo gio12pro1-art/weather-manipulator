@@ -35,6 +35,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import net.minecraft.world.Containers;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.level.levelgen.Heightmap;
+
 import javax.annotation.Nullable;
 import java.util.List;
 
@@ -47,7 +56,7 @@ import java.util.List;
  * при отмене, таймауте или разрушении ядра, причём фаза меняется ДО выброса предмета,
  * поэтому дублирование невозможно.
  */
-public class WeatherCoreBlockEntity extends BlockEntity {
+public class WeatherCoreBlockEntity extends BlockEntity implements MenuProvider {
     public enum Phase { IDLE, WAITING, CHARGING, ACTIVE }
 
     public static final int ACTIVE_TICKS = 160;
@@ -58,8 +67,43 @@ public class WeatherCoreBlockEntity extends BlockEntity {
     private int chargeTicks = 120;
     @Nullable private SeasonType season;
 
+    public static final int SLOT_WEATHER = 0;
+    public static final int SLOT_SEASON = 1;
+    public static final int DATA_COUNT = 7;
+
+    /** Слоты экрана. Содержимое хранится в блоке, поэтому закрытие экрана ничего не выбрасывает. */
+    private final SimpleContainer items = new SimpleContainer(2);
+    private int statusProblems;
+    private boolean statusSky = true;
+    private boolean statusDim = true;
+    private int statusCooldown;
+
+    /** Данные для экрана. Значения уходят клиенту как short, поэтому все меньше 32768. */
+    public final ContainerData data = new ContainerData() {
+        @Override
+        public int get(int index) {
+            return switch (index) {
+                case 0 -> phase.ordinal();
+                case 1 -> season == null ? -1 : season.ordinal();
+                case 2 -> progressPermille();
+                case 3 -> secondsLeft();
+                case 4 -> statusCooldown;
+                case 5 -> statusProblems;
+                case 6 -> (statusSky ? 1 : 0) | (statusDim ? 2 : 0);
+                default -> 0;
+            };
+        }
+
+        @Override
+        public void set(int index, int value) { }
+
+        @Override
+        public int getCount() { return DATA_COUNT; }
+    };
+
     public WeatherCoreBlockEntity(BlockPos pos, BlockState state) {
         super(ModRegistry.CORE_ENTITY.get(), pos, state);
+        items.addListener(container -> setChanged());
     }
 
     public Phase phase() { return phase; }
@@ -170,15 +214,7 @@ public class WeatherCoreBlockEntity extends BlockEntity {
             return;
         }
         consumeOne(item);
-        season = type;
-        chargeTicks = Config.CHARGE_SECONDS.get() * 20;
-        CooldownData.get(level).lock(worldPosition,
-                level.getGameTime() + chargeTicks + Config.COOLDOWN_SECONDS.get() * 20L);
-        setPhase(Phase.CHARGING);
-        setLit(level, true);
-        play(level, ModRegistry.SOUND_CHARGE.get(), 2f, 1f);
-        tell(level, item.getOwner(), Component.translatable("message.weathermanipulator.charging",
-                Component.translatable(type.key())).withStyle(ChatFormatting.GOLD));
+        startCharging(level, type, item.getOwner());
     }
 
     private void tickCharging(ServerLevel level) {
@@ -256,6 +292,8 @@ public class WeatherCoreBlockEntity extends BlockEntity {
     public void onCoreRemoved() {
         if (!(level instanceof ServerLevel server)) return;
         if (phase == Phase.CHARGING) CooldownData.get(server).release(worldPosition);
+        Containers.dropContents(server, worldPosition, items);
+        items.clearContent();
         dropStored(server);
         MachineStructure.setLit(server, worldPosition, false);
     }
@@ -335,6 +373,106 @@ public class WeatherCoreBlockEntity extends BlockEntity {
         player.displayClientMessage(Component.translatable(key).withStyle(ChatFormatting.GREEN), true);
     }
 
+    // ---------------------------------------------------------------- интерфейс (сервер)
+
+    public SimpleContainer items() { return items; }
+
+    private int phaseTotalTicks() {
+        return switch (phase) {
+            case WAITING -> Config.WAIT_SECONDS.get() * 20;
+            case CHARGING -> chargeTicks;
+            case ACTIVE -> ACTIVE_TICKS;
+            default -> 0;
+        };
+    }
+
+    public int progressPermille() {
+        int total = phaseTotalTicks();
+        return total <= 0 ? 0 : Math.min(1000, (int) (ticks * 1000L / total));
+    }
+
+    public int secondsLeft() {
+        return Math.min(32767, Math.max(0, (phaseTotalTicks() - ticks + 19) / 20));
+    }
+
+    /** Обновляет кэш для экрана. Вызывается меню раз в несколько тиков, пока оно открыто. */
+    public void refreshStatus() {
+        if (!(level instanceof ServerLevel server)) return;
+        statusProblems = MachineStructure.check(server, worldPosition).size();
+        statusSky = !Config.REQUIRE_OPEN_SKY.get() || server.canSeeSky(worldPosition.above());
+        statusDim = SereneSeasonsBridge.isSupportedDimension(server);
+        statusCooldown = (int) Math.min(32767, (CooldownData.get(server).remaining(server.getGameTime()) + 19) / 20);
+    }
+
+    /** Кнопки экрана: 0 - запуск, 1 - проверка структуры, 2 - отмена ожидания. */
+    public void handleButton(ServerPlayer player, int id) {
+        ServerLevel server = player.serverLevel();
+        switch (id) {
+            case 0 -> startFromGui(player, server);
+            case 1 -> report(player);
+            case 2 -> {
+                if (phase == Phase.WAITING) abort(server, "message.weathermanipulator.cancelled");
+            }
+            default -> { }
+        }
+    }
+
+    private void failGui(ServerPlayer player, ServerLevel level, Component reason) {
+        player.displayClientMessage(reason.copy().withStyle(ChatFormatting.RED), false);
+        play(level, ModRegistry.SOUND_ERROR.get(), 1f, 1f);
+    }
+
+    /** Запуск из слотов. Всё проверяется заново на сервере, содержимое слотов списывается только после успеха. */
+    private void startFromGui(ServerPlayer player, ServerLevel level) {
+        if (phase == Phase.CHARGING || phase == Phase.ACTIVE) {
+            player.displayClientMessage(Component.translatable("message.weathermanipulator.busy"), false);
+            return;
+        }
+        SeasonType type = ModRegistry.seasonOf(items.getItem(SLOT_SEASON));
+        if (type == null) {
+            failGui(player, level, Component.translatable("message.weathermanipulator.need_season_slot"));
+            return;
+        }
+        if (phase == Phase.IDLE && !items.getItem(SLOT_WEATHER).is(ModRegistry.WEATHER_ESSENCE.get())) {
+            failGui(player, level, Component.translatable("message.weathermanipulator.need_weather_slot"));
+            return;
+        }
+        Component error = findError(level);
+        if (error == null && SereneSeasonsBridge.isCurrentSeason(level, type)) {
+            error = Component.translatable("message.weathermanipulator.same_season", Component.translatable(type.key()));
+        }
+        if (error != null) {
+            failGui(player, level, error);
+            return;
+        }
+        if (phase == Phase.IDLE) items.removeItem(SLOT_WEATHER, 1);
+        items.removeItem(SLOT_SEASON, 1);
+        startCharging(level, type, player);
+    }
+
+    private void startCharging(ServerLevel level, SeasonType type, @Nullable Entity thrower) {
+        season = type;
+        chargeTicks = Config.CHARGE_SECONDS.get() * 20;
+        CooldownData.get(level).lock(worldPosition,
+                level.getGameTime() + chargeTicks + Config.COOLDOWN_SECONDS.get() * 20L);
+        setPhase(Phase.CHARGING);
+        setLit(level, true);
+        play(level, ModRegistry.SOUND_CHARGE.get(), 2f, 1f);
+        tell(level, thrower, Component.translatable("message.weathermanipulator.charging",
+                Component.translatable(type.key())).withStyle(ChatFormatting.GOLD));
+    }
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("block.weathermanipulator.weather_core");
+    }
+
+    @Nullable
+    @Override
+    public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
+        return new WeatherCoreMenu(id, inventory, this);
+    }
+
     // ---------------------------------------------------------------- клиент
 
     public static void clientTick(Level level, BlockPos pos, BlockState state, WeatherCoreBlockEntity core) {
@@ -371,6 +509,24 @@ public class WeatherCoreBlockEntity extends BlockEntity {
             level.addParticle(random.nextBoolean() ? first : second,
                     x + cx * (1 - t), pos.getY() + 1.6 - t * 0.7, z + cz * (1 - t), 0, 0, 0);
         }
+        // Кольца-ударные волны: расходятся по земле и огибают рельеф.
+        if (core.phase == Phase.ACTIVE) {
+            for (int wave = 0; wave < 4; wave++) {
+                int age = core.ticks - wave * 14;
+                if (age < 0 || age > 36) continue;
+                double ringRadius = 1.5 + age * 0.6;
+                int count = 16 + (int) (ringRadius * 2.5);
+                for (int i = 0; i < count; i++) {
+                    double a = (i + (wave % 2) * 0.5) * (Math.PI * 2 / count);
+                    double px = x + Math.cos(a) * ringRadius, pz = z + Math.sin(a) * ringRadius;
+                    BlockPos column = BlockPos.containing(px, pos.getY(), pz);
+                    if (!level.hasChunkAt(column)) continue;
+                    int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX(), column.getZ());
+                    if (Math.abs(ground - pos.getY()) > 12) continue;
+                    level.addParticle(i % 2 == 0 ? first : second, px, ground + 0.15, pz, 0, 0.02, 0);
+                }
+            }
+        }
         // Сезонные "осадки" вокруг машины.
         ParticleOptions ambient = switch (core.season) {
             case WINTER -> ParticleTypes.SNOWFLAKE;
@@ -401,6 +557,7 @@ public class WeatherCoreBlockEntity extends BlockEntity {
         tag.putInt("Ticks", ticks);
         tag.putInt("ChargeTicks", chargeTicks);
         tag.putInt("Season", season == null ? -1 : season.ordinal());
+        tag.put("Items", items.createTag());
     }
 
     @Override
@@ -414,6 +571,7 @@ public class WeatherCoreBlockEntity extends BlockEntity {
         ticks = tag.getInt("Ticks");
         chargeTicks = Math.max(1, tag.getInt("ChargeTicks"));
         season = SeasonType.byId(tag.getInt("Season"));
+        items.fromTag(tag.getList("Items", 10));
     }
 
     @Override
