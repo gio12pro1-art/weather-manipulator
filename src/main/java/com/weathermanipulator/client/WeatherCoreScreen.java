@@ -47,15 +47,10 @@ public class WeatherCoreScreen extends AbstractContainerScreen<WeatherCoreMenu> 
     }
 
     @Override
-    public void tick() {
-        super.tick();
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         int phase = menu.phase();
         if (start != null) start.active = phase <= 1;
         if (cancel != null) cancel.active = phase == 1;
-    }
-
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
